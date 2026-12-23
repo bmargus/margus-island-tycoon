@@ -8,7 +8,7 @@ const PLAYERS=['Jarrett','Quinn','Brad'];
 const KEYS={Jarrett:'margus-island-jarrett-v1',Quinn:'margus-island-quinn-v1',Brad:'margus-island-brad-v1'};
 const fresh=()=>({day:1,cash:1000000,buildings:{},...freshEconomy()});
 let view,player=null,state=null,selectedType=null,selectedSite=null,activeProperty=null,muted=false,lastMessage='',lastSpeech='',audioCtx;
-let unableToSave=false,showProperties=false;
+let unableToSave=false,showProperties=false,resetTarget=null;
 const DEMO={'garden-west':'hotel','garden-center':'restaurant','garden-east':'casino','central-east':'golf','east-harbor':'marina','airport':'airport','south-west':'hotel'};
 try{muted=localStorage.getItem('margus-island-muted')==='yes';}catch{}
 function load(name){
@@ -60,13 +60,34 @@ function soundFx(kind){
     });
   }catch{}
 }
+const theme=$('opening-theme');
+theme.src=import.meta.env.BASE_URL+'intro-theme.mp3';
+theme.volume=.75;
+function updateTheme(){
+  const playing=!theme.paused&&!theme.ended;
+  $('theme-label').textContent=playing?'Stop opening theme':'Play opening theme';
+  $('theme-icon').textContent=playing?'■':'♫';
+  $('theme-button').title=muted?'Play opening theme and turn sound on':'Play or stop the opening theme';
+}
+function stopTheme(){theme.pause();try{theme.currentTime=0;}catch{}updateTheme();}
+function playTheme(){
+  if(muted||player||$('welcome').hidden)return;
+  theme.play().catch(()=>updateTheme());
+}
+for(const event of ['play','pause','ended'])theme.addEventListener(event,updateTheme);
+theme.addEventListener('error',()=>{$('theme-label').textContent='Theme unavailable';$('theme-button').disabled=true;});
+$('theme-button').addEventListener('click',()=>{
+  if(!theme.paused&&!theme.ended){stopTheme();return;}
+  if(muted){muted=false;try{localStorage.setItem('margus-island-muted','no');}catch{}updateSound();}
+  playTheme();
+});
 function updateSound(){
   $('sound-text').textContent=muted?'Sound off':'Sound on';
   $('sound-icon').textContent=muted?'🔇':'🔊';$('sound').setAttribute('aria-label',muted?'Unmute sound':'Mute sound');$('sound').title=muted?'Unmute sound':'Mute sound';$('sound').setAttribute('aria-pressed',String(!muted));
-  $('replay').disabled=muted;
+  $('replay').disabled=muted;updateTheme();
 }
 $('sound').addEventListener('click',()=>{muted=!muted;try{localStorage.setItem('margus-island-muted',muted?'yes':'no')}catch{}updateSound();
-  if(muted){window.speechSynthesis?.cancel();$('manager').classList.remove('speaking')}else if(player)speak(lastMessage||'Sound is on.',false,lastSpeech||lastMessage||'Sound is on.');});
+  if(muted){stopTheme();window.speechSynthesis?.cancel();$('manager').classList.remove('speaking')}else if(player)speak(lastMessage||'Sound is on.',false,lastSpeech||lastMessage||'Sound is on.');else playTheme();});
 $('replay').addEventListener('click',()=>speak(lastMessage||'Welcome to your island!',false,lastSpeech||lastMessage||'Welcome to your island!'));
 updateSound();
 function available(type){
@@ -79,16 +100,16 @@ function refreshWelcome(){
   }
 }
 function showWelcome(){
-  player=null;state=null;selectedType=null;selectedSite=null;activeProperty=null;
+  hideReset();player=null;state=null;selectedType=null;selectedSite=null;activeProperty=null;
   $('event-overlay').hidden=true;$('report-overlay').hidden=true;syncModal();
   window.speechSynthesis?.cancel();view.setBuildings(DEMO);view.showcase();
   $('welcome').hidden=false;$('dock').hidden=true;$('stats').hidden=true;$('navigation').hidden=true;
   $('manager').hidden=true;$('construction-panel').hidden=true;$('property-panel').hidden=true;
-  $('profile').hidden=true;$('island-name').hidden=true;$('save-status').hidden=true;$('plot-layer').replaceChildren();refreshWelcome();
+  $('profile').hidden=true;$('island-name').hidden=true;$('save-status').hidden=true;$('plot-layer').replaceChildren();refreshWelcome();playTheme();
 }
 function start(name){
   if(!PLAYERS.includes(name))return;
-  player=name;state=load(name);showProperties=false;$('toggle-properties').setAttribute('aria-pressed','false');selectedType=null;selectedSite=null;activeProperty=null;view.setBuildings(state.buildings);view.reset();
+  stopTheme();hideReset();player=name;state=load(name);showProperties=false;$('toggle-properties').setAttribute('aria-pressed','false');selectedType=null;selectedSite=null;activeProperty=null;view.setBuildings(state.buildings);view.reset();
   $('welcome').hidden=true;$('dock').hidden=false;$('stats').hidden=false;$('navigation').hidden=false;$('manager').hidden=false;
   $('profile').hidden=false;$('save-status').hidden=false;$('island-name').hidden=false;$('island-title').textContent=name+"'s Island";$('profile-name').textContent=name;
   $('construction-panel').hidden=true;$('property-panel').hidden=true;
@@ -247,6 +268,7 @@ function reportSpeech(){
 }
 function openReport(){
   if(!state||state.pendingEvent)return;
+  hideReset();
   const m=totals(),worth=netWorth(state);
   $('report-season').textContent='Day '+state.day+' · '+m.season+' · Today’s forecast';
   $('report-advice').textContent=m.advice;
@@ -283,8 +305,31 @@ function openReport(){
   speak(m.advice,false,reportSpeech());
 }
 function closeReport(){
-  $('report-overlay').hidden=true;syncModal();window.speechSynthesis?.cancel();$('island-report').focus({preventScroll:true});
+  hideReset();$('report-overlay').hidden=true;syncModal();window.speechSynthesis?.cancel();$('island-report').focus({preventScroll:true});
 }
+function hideReset(){
+  resetTarget=null;$('reset-confirm').hidden=true;$('report-normal-actions').hidden=false;
+}
+function openReset(){
+  if(!player||!state||$('report-overlay').hidden)return;
+  resetTarget=player;
+  $('reset-title').textContent='Start a new game for '+player+'?';
+  $('reset-message').textContent='This permanently clears '+player+'’s island, cash, events and history. Other players’ saved games will not change.';
+  $('report-normal-actions').hidden=true;$('reset-confirm').hidden=false;
+  window.speechSynthesis?.cancel();
+  speak('Start a new game for '+player+'? This erases only your saved island. Choose Cancel to keep playing, or Start New Game to reset.');
+  $('cancel-reset').focus({preventScroll:true});
+}
+function resetPlayer(){
+  if(!resetTarget||resetTarget!==player||!state||$('report-overlay').hidden||$('reset-confirm').hidden)return;
+  state=fresh();selectedType=null;selectedSite=null;activeProperty=null;showProperties=false;
+  $('toggle-properties').setAttribute('aria-pressed','false');$('property-panel').hidden=true;$('construction-panel').hidden=true;
+  view.setBuildings(state.buildings);view.reset();
+  save();updateUI();closeReport();speak('Welcome to your new island, '+player+'! You have one million dollars to get started.');
+}
+$('start-over').addEventListener('click',openReset);
+$('cancel-reset').addEventListener('click',()=>{hideReset();window.speechSynthesis?.cancel();$('start-over').focus({preventScroll:true});});
+$('confirm-reset').addEventListener('click',resetPlayer);
 function sellProperty(){
   if(!state||!activeProperty||state.pendingEvent||modalOpen())return;
   const type=state.buildings[activeProperty];if(!type)return;
@@ -309,7 +354,7 @@ $('recovery-grant').addEventListener('click',()=>{
   state.nextEventDay=null;save();updateUI();closeReport();speak('Your island received recovery funding. Start rebuilding with a restaurant.');
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!$('report-overlay').hidden){e.preventDefault();closeReport();return;}
+  if(e.key==='Escape'&&!$('report-overlay').hidden){e.preventDefault();if(resetTarget){hideReset();window.speechSynthesis?.cancel();$('start-over').focus({preventScroll:true});}else closeReport();return;}
   if(e.key==='Tab'&&modalOpen()){
     const dialog=!$('event-overlay').hidden?$('event-overlay'):$('report-overlay');
     const buttons=[...dialog.querySelectorAll('button:not(:disabled)')].filter(b=>!b.hidden&&b.getClientRects().length);

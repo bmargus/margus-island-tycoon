@@ -14,7 +14,7 @@
       <div class="brandmark" aria-hidden="true"><span>🌴</span></div>
       <div class="brandcopy"><span class="brandtop">MARGUS</span><span class="brandtitle">Island Tycoon</span></div>
     </div>
-    <div class="island-name" id="island-name" hidden><small>YOUR ISLAND</small><strong id="island-title">Your Island</strong></div>
+    <div class="island-name" id="island-name" hidden><strong id="island-title">Your Island</strong></div>
     <div class="header-right">
       <div class="save-status" id="save-status" hidden><span class="save-dot"></span><span id="save-text">Saved</span></div>
       <button class="header-btn" id="sound" title="Mute sound" aria-label="Mute sound"><span id="sound-icon" aria-hidden="true">🔊</span><span id="sound-text">Sound on</span></button>
@@ -70,6 +70,8 @@
           <button class="player-button quinn" data-player="Quinn"><span class="player-letter">Q</span><span class="player-copy"><strong>Quinn</strong><small id="Quinn-progress">New island</small></span><span class="player-arrow" aria-hidden="true">›</span></button>
           <button class="player-button brad" data-player="Brad"><span class="player-letter">B</span><span class="player-copy"><strong>Brad</strong><small id="Brad-progress">New island</small></span><span class="player-arrow" aria-hidden="true">›</span></button>
         </div>
+        <button class="theme-button" id="theme-button" type="button" aria-controls="opening-theme"><span id="theme-icon" aria-hidden="true">♫</span> <span id="theme-label">Play opening theme</span></button>
+        <audio id="opening-theme" preload="metadata"></audio>
         <p class="welcome-save">Your island is saved in this browser.</p>
       </div>
     </section>
@@ -110,7 +112,18 @@
       <div class="report-section" id="report-history-section" hidden><h3>Recent news</h3><ul id="report-history"></ul></div>
       <div class="report-section" id="report-last-section" hidden><h3>Previous day</h3><div id="report-last" class="report-last"></div></div>
       <div class="report-actions"><button class="primary-btn" id="recovery-grant" hidden>Request recovery funding</button>
-      <button class="primary-btn" id="report-done">Back to island</button></div>
+      <div class="report-button-row" id="report-normal-actions">
+        <button class="reset-btn" id="start-over" type="button">Start Over</button>
+        <button class="primary-btn" id="report-done">Back to island</button>
+      </div>
+      <div class="reset-confirm" id="reset-confirm" hidden role="group" aria-labelledby="reset-title" aria-describedby="reset-message">
+        <h3 id="reset-title"></h3>
+        <p id="reset-message"></p>
+        <div class="report-button-row">
+          <button class="reset-cancel" id="cancel-reset" type="button">Cancel</button>
+          <button class="reset-btn reset-destructive" id="confirm-reset" type="button">Start New Game</button>
+        </div>
+      </div></div>
     </section>
   </div>
 </div>
