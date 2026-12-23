@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { BUILDINGS, M, bake, box, cylinder, hipRoof, mat, mesh, palm, sign, sphere, tree, umbrella, yacht, line } from './models.js';
+import { normalizeNames } from './family.js';
+import { BUILDINGS, M, bake, brandModel, pontoon, shepherd, box, cylinder, hipRoof, mat, mesh, palm, sign, sphere, tree, umbrella, yacht, line } from './models.js';
 const TAU=Math.PI*2;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
@@ -213,7 +214,7 @@ function decorateIsland(scene){
   box(arrival,3.4,.71,.055,0,.98,-.18,M.glass);
   for(const x of [-1.16,0,1.16])box(arrival,.07,.71,.08,x,.98,-.14,M.white);
   hipRoof(arrival,4.4,2.75,.83,0,1.60,-1.3,M.roof);
-  sign(arrival,'WELCOME',2.2,.37,0,1.42,-.155);
+  sign(arrival,'WELCOME TO MARGUS ISLAND',3.40,.43,0,1.42,-.155);
   box(arrival,1.5,.25,8.2,0,.07,4.10,M.wood);
   for(let i=0;i<8;i++)for(const x of [-.67,.67])cylinder(arrival,.073,.09,.65,x,.06,.4+i*1.02,M.wood);
   for(let i=0;i<28;i++)box(arrival,1.45,.02,.025,0,.21,i*.29,M.stone);
@@ -262,15 +263,18 @@ export class IslandView {
     this.generatePreviews();
     // A few boats travel around the outer reef.
     for(let i=0;i<3;i++){
-      const g=new T.Group();yacht(g,0,0,.85+i*.13,0,i%2);
+      const g=new T.Group();if(i===0)pontoon(g,0,0,1.1);else yacht(g,0,0,.85+i*.13,0,i%2,i===1);
       const wakeMat=new T.MeshBasicMaterial({color:'#d8f7ef',transparent:true,opacity:.42,depthWrite:false,side:T.DoubleSide});
       for(const side of [-1,1]){
         const wg=new T.BufferGeometry();wg.setAttribute('position',new T.Float32BufferAttribute([side*.22,.015,-.85,side*.46,.015,-1.7,side*1.07,.015,-3.55, side*.22,.015,-.85,side*.90,.015,-3.40,side*.46,.015,-1.7],3));wg.computeVertexNormals();
         // Match the UV attributes of all other baked geometry.
         wg.setAttribute('uv',new T.Float32BufferAttribute(Array(12).fill(0),2));mesh(g,wg,wakeMat);
       }
-      const o=bake(g);for(const m of o.children)if(m.material.transparent){m.castShadow=false;m.receiveShadow=false;}this.scene.add(o);this.boats.push({o,a:i*TAU/3+.75,r:1.25+i*.12,s:.006+i*.0018});
+      const o=bake(g);for(const m of o.children)if(m.material.transparent){m.castShadow=false;m.receiveShadow=false;}this.scene.add(o);this.boats.push({o,a:i*TAU/3+.75,r:1.16+i*.13,s:.014+i*.0018,family:i===0||i===1});
     }
+    this.pet=shepherd(this.scene,0,0,1.30);
+    this.reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.updatePeary(0);
     this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);
     this.resize();this.updateCamera(true);
     this.onPick=onPick;this.raycaster=new T.Raycaster();
@@ -337,14 +341,33 @@ export class IslandView {
   reset(){this.targetAzimuth=.60;this.targetZoom=this.width/this.height>1.5?1.10:1.0;this.camTarget.set(0,0,0)}
   showcase(){this.reset();if(this.width>940){this.camTarget.set(-18,0,12);this.targetZoom=.85;} }
   focus(id){const p=SITES.find(p=>p.id===id);if(p){this.camTarget.set(p.x*.72,0,p.z*.72);this.targetZoom=Math.max(this.targetZoom,1.38);}}
-  setBuildings(buildings={},animateId=null){
-    for(const [id,o] of this.placed){if(!buildings[id]||buildings[id]!==o.userData.type){this.scene.remove(o);this.placed.delete(id);}}
+  setBuildings(buildings={},animateId=null,names={}){
+    const resolved=normalizeNames(names,buildings);
+    for(const boat of this.boats)if(boat.family)boat.o.visible=Object.values(buildings).includes('marina');
+    for(const [id,o] of this.placed){if(!buildings[id]||buildings[id]!==o.userData.type){this.scene.remove(o);this.placed.delete(id);}else if(o.userData.brand!==resolved[id]){brandModel(o,resolved[id]);o.userData.brand=resolved[id];}}
     for(const [id,type] of Object.entries(buildings)){
       const p=SITES.find(s=>s.id===id);
       if(!p||!this.models[type]||this.placed.has(id))continue;
-      const o=this.models[type].clone();o.position.set(p.x,p.y,p.z);o.rotation.y=p.rot;o.userData.type=type;if(id===animateId&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){o.scale.y=.07;o.userData.grow=performance.now();}this.scene.add(o);this.placed.set(id,o);
+      const o=this.models[type].clone();brandModel(o,resolved[id]);o.userData.brand=resolved[id];o.position.set(p.x,p.y,p.z);o.rotation.y=p.rot;o.userData.type=type;if(id===animateId&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){o.scale.y=.07;o.userData.grow=performance.now();}this.scene.add(o);this.placed.set(id,o);
     }
     this.renderer.shadowMap.needsUpdate=true;
+  }
+  updatePeary(t){
+    const phase=this.reducedMotion?0:t*.12;
+    const x=-4.5+8*Math.sin(phase),z=25.8-.07*x;
+    this.pet.position.set(x,height(x,z)+.05,z);
+    this.pet.rotation.y=Math.cos(phase)>=0?Math.PI/2:-Math.PI/2;
+    const stride=this.reducedMotion?0:Math.sin(t*8)*.49;
+    this.pet.petParts.legs.forEach((leg,i)=>leg.rotation.x=stride*(i===0||i===3?1:-1));
+    this.pet.petParts.tail.rotation.y=this.reducedMotion?0:Math.sin(t*5)*.35;
+    this.pet.petParts.body.position.y=this.reducedMotion?0:Math.abs(Math.sin(t*8))*.035;
+  }
+  focusPeary(){
+    this.camTarget.copy(this.pet.position);this.camTarget.y=0;this.targetZoom=2.1;
+  }
+  projectPoint(x,y,z){
+    const v=new T.Vector3(x,y,z).project(this.camera);
+    return {x:(v.x+1)*.5*this.width,y:(1-v.y)*.5*this.height,visible:v.z>-1&&v.z<1&&Math.abs(v.x)<.95&&Math.abs(v.y)<.95};
   }
   project(p){
     const v=new T.Vector3(p.x,p.y+(this.placed.has(p.id)?3.1:.58),p.z).project(this.camera);
@@ -359,6 +382,7 @@ export class IslandView {
       const angle=a+t*s;const x=47*r*Math.cos(angle),z=32*r*Math.sin(angle);
       o.position.set(x,.04+Math.sin(t*1.3+a)*.045,z);o.rotation.y=Math.atan2(-47*Math.sin(angle),32*Math.cos(angle));o.rotation.z=Math.sin(t*1.05+a)*.032;
     });
+    this.updatePeary(t);
     this.placed.forEach(o=>{
       if(o.userData.grow===undefined)return;const a=clamp((now-o.userData.grow)/560,0,1);
       o.scale.y=.07+.93*(1-(1-a)**3);if(a>=1){o.scale.y=1;delete o.userData.grow;this.renderer.shadowMap.needsUpdate=true;}

@@ -31,6 +31,7 @@
       <div class="stat visitors-stat"><span class="stat-label"><span aria-hidden="true">●</span> VISITORS</span><strong id="visitors">0</strong></div>
     </div>
     <div class="plot-layer" id="plot-layer"></div>
+    <div id="peary-tag" class="peary-tag" aria-hidden="true" hidden>🐾 Peary</div>
     <div class="map-nav" id="navigation" hidden>
       <span class="nav-label">ISLAND VIEW</span>
       <div class="nav-grid">
@@ -41,6 +42,7 @@
       </div>
       <button class="home-view" id="reset-view">⌂ &nbsp; Reset view</button>
       <button class="home-view" id="toggle-properties" aria-pressed="false">Properties</button>
+      <button class="home-view peary-find" id="find-peary" title="Find Peary on the island">🐾 Find Peary</button>
     </div>
     <div class="manager" id="manager" hidden>
       <div class="portrait" id="portrait"><span class="portrait-fallback" aria-hidden="true">🌴</span></div>
@@ -52,11 +54,15 @@
     <div class="construction-panel" id="construction-panel" hidden>
       <div class="construction-head"><span id="construction-title">Choose a location</span><button class="close-btn" id="cancel-build" aria-label="Cancel construction">×</button></div>
       <div class="plot-choice"><button class="step-btn" id="prev-plot" aria-label="Previous available plot">‹</button><div><small id="plot-caption">BUILD HERE</small><strong id="plot-name">Palm garden</strong></div><button class="step-btn" id="next-plot" aria-label="Next available plot">›</button></div>
+      <label class="property-name-label" for="build-name">Property name <span>(change if you like)</span></label>
+      <input class="property-name-input" type="text" id="build-name" maxlength="42" autocomplete="off" spellcheck="false">
       <div id="build-forecast" class="build-forecast" aria-live="polite"></div><button class="primary-btn build-confirm" id="confirm-build">Build hotel · $250,000</button>
     </div>
     <div class="property-panel" id="property-panel" hidden>
       <div class="construction-head"><span id="property-type">Hotel</span><button class="close-btn" id="close-property" aria-label="Close property information">×</button></div>
-      <strong id="property-site"></strong><div id="property-income"></div><div id="property-visitors"></div><button class="sell-btn" id="sell-property">Sell property</button><div id="sell-confirm" class="sell-confirm" hidden><strong>Sell this property?</strong><button class="sell-btn confirm-sale" id="confirm-sale">Confirm sale</button><button class="home-view" id="cancel-sale">Keep property</button></div>
+      <strong id="property-site"></strong><p id="property-detail" class="property-detail"></p><img id="marina-photo" class="marina-photo" alt="Black-and-gray pontoon boat with two Bimini tops" hidden><div id="property-income"></div><div id="property-visitors"></div><button class="rename-btn" id="rename-property">Rename property</button>
+      <div id="rename-form" hidden><label class="property-name-label" for="rename-name">Property name</label><input class="property-name-input" id="rename-name" maxlength="42" autocomplete="off" spellcheck="false"><div class="rename-actions"><button class="home-view" id="cancel-rename">Cancel</button><button class="rename-btn" id="save-rename">Save name</button></div></div>
+      <button class="sell-btn" id="sell-property">Sell property</button><div id="sell-confirm" class="sell-confirm" hidden><strong>Sell this property?</strong><button class="sell-btn confirm-sale" id="confirm-sale">Confirm sale</button><button class="home-view" id="cancel-sale">Keep property</button></div>
     </div>
     <section class="welcome" id="welcome" hidden aria-label="Choose a player">
       <div class="welcome-card">
@@ -84,9 +90,10 @@
   <div class="modal-overlay" id="event-overlay" hidden>
     <section class="event-card" role="dialog" aria-modal="true" aria-labelledby="event-title" aria-describedby="event-message">
       <div class="event-top"><span id="event-day">ISLAND NEWS</span><button class="listen-btn" id="event-replay" aria-label="Read event aloud">🔊 Listen</button></div>
-      <div class="event-icon" id="event-icon" aria-hidden="true">🌴</div>
-      <h2 id="event-title">Island news</h2>
-      <p id="event-message"></p>
+      <div class="event-hero" id="event-hero">
+        <div class="event-icon" id="event-icon" aria-hidden="true">🌴</div>
+        <div class="event-copy"><h2 id="event-title">Island news</h2><p id="event-message"></p></div>
+      </div>
       <div class="event-options" id="event-options"></div>
       <div class="event-balance"><span>Cash available</span><strong id="event-cash">$1,000,000</strong></div><button id="event-switch" class="event-switch">Save &amp; switch player</button>
     </section>

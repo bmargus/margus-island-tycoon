@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {freshEconomy,normalizeEconomy,calculateEconomy,advanceDay,resolveEvent,makeEvent,scheduleFirstEvent,eventIds,netWorth,saleValue,updateAchievements} from '../src/economy.js';
+import {freshEconomy,normalizeEconomy,calculateEconomy,advanceDay,resolveEvent,makeEvent,scheduleFirstEvent,eventIds,familyEventIds,netWorth,saleValue,updateAchievements} from '../src/economy.js';
 const state=(buildings={},cash=1e6,day=1)=>({day,cash,buildings:{...buildings},...freshEconomy()});
-const developed={h:'hotel',r:'restaurant',a:'airport',m:'marina',g:'golf',c:'casino'};
+const developed={h:'hotel',r:'restaurant',a:'airport',m:'marina',g:'golf',c:'casino',b:'beach'};
 test('no property, no visitors or passive profit',()=>{
  const s=state();const e=calculateEconomy(s);assert.equal(e.visitors,0);assert.equal(e.net,0);
  for(let i=0;i<10;i++)advanceDay(s,()=>.5);assert.equal(s.pendingEvent,null);assert.equal(s.cash,1e6);
@@ -36,7 +36,7 @@ test('end of day credits exactly the shown net forecast, first event pauses prog
  assert.deepEqual(roundTrip.pendingEvent,s.pendingEvent);
  const free=roundTrip.pendingEvent.choices.find(c=>!c.cost);assert.ok(resolveEvent(roundTrip,free.id,()=>.5));assert.equal(roundTrip.pendingEvent,null);assert.ok(roundTrip.nextEventDay>=6&&roundTrip.nextEventDay<=8);
 });
-test('all ten events present a free choice and execute every option without invalid state',()=>{
+test('all events present a free choice and execute every option without invalid state',()=>{
  for(const id of eventIds){
    const source=state(developed);
    const ev=makeEvent(source,()=>.3,id);assert.ok(ev,id);assert.ok(ev.choices.some(c=>!c.cost),id);
@@ -64,8 +64,19 @@ test('storm chance is saved, repair cost and temporary effects apply then expire
 });
 test('investor offer actually removes selected property and pays offered amount',()=>{
  const s=state(developed);s.pendingEvent=makeEvent(s,()=>.1,'investor');const option=s.pendingEvent.choices.find(c=>c.sellSite);
- const r=resolveEvent(s,option.id);assert.ok(r.sold);assert.equal(s.buildings[option.sellSite],undefined);assert.equal(s.cash,1e6+option.gain);assert.equal(Object.keys(s.buildings).length,5);
+ const r=resolveEvent(s,option.id);assert.ok(r.sold);assert.equal(s.buildings[option.sellSite],undefined);assert.equal(s.cash,1e6+option.gain);assert.equal(Object.keys(s.buildings).length,6);
 });
 test('assets contribute to net worth; milestone achieved only once',()=>{
  const s=state({h:'hotel'},4750000,11);assert.equal(netWorth(s),5000000);assert.equal(updateAchievements(s),'Resort Entrepreneur');assert.equal(s.achievements[5000000],11);assert.equal(updateAchievements(s),null);assert.equal(saleValue('hotel'),175000);
+});
+
+test('family stories alternate with standard island events and preserve pending choices',()=>{
+ const s=state(developed);const first=makeEvent(s,()=>0);assert.ok(familyEventIds.includes(first.id));
+ s.pendingEvent=first;assert.deepEqual(normalizeEconomy(JSON.parse(JSON.stringify(s)),s.buildings).pendingEvent,first);
+ resolveEvent(s,first.choices.find(c=>!c.cost).id,()=>.5);
+ assert.ok(!familyEventIds.includes(makeEvent(s,()=>0).id));
+});
+test('Peary’s new beach is a financially modeled property, without changing the original economy',()=>{
+ const e=calculateEconomy(state({b:'beach'}));assert.ok(e.types.beach);assert.ok(e.types.beach.customers<=e.types.beach.capacity);assert.equal(e.types.beach.costs,550);
+ assert.equal(calculateEconomy(state({h:'hotel'})).types.beach,undefined);
 });

@@ -1,7 +1,8 @@
 // All currency here is fictional. The economy is deliberately legible rather
 // than a full accounting model; forecast and end-of-day use the same function.
 import { BUILDINGS } from './models.js';
-const OPS={hotel:1650,marina:850,restaurant:650,casino:1900,golf:1050,airport:1850};
+import { propertyName } from './family.js';
+const OPS={hotel:1650,marina:850,restaurant:650,casino:1900,golf:1050,airport:1850,beach:550};
 const SEASONS=[{name:'Peak season',factor:1.18},{name:'Spring season',factor:1},{name:'Quiet season',factor:.76},{name:'Holiday season',factor:1.27}];
 export const money=n=>(n<0?'−':'')+'$'+Math.abs(Math.round(n)).toLocaleString('en-US');
 export const signedMoney=n=>(n>0?'+':'')+money(n);
@@ -33,7 +34,7 @@ export function calculateEconomy(state){
   const access=Math.round((90+c.marina*85+c.airport*260)*limit(get('access'),.35,2.3));
   const roomCapacity=c.hotel*BUILDINGS.hotel.visitors;
   const dayCapacity=75+c.marina*38+c.airport*55;
-  const rawDemand=35+c.hotel*110+c.marina*45+c.restaurant*30+c.casino*75+c.golf*55+c.airport*18;
+  const rawDemand=35+c.hotel*110+c.marina*45+c.restaurant*30+c.casino*75+c.golf*55+c.airport*18+c.beach*47;
   const demand=Object.keys(state.buildings).length?Math.max(0,Math.round(rawDemand*season.factor*limit(get('demand'),.35,2.8))):0;
   const visitors=Math.min(demand,access,dayCapacity+roomCapacity);
   const hotelGuests=Math.min(roomCapacity,Math.max(0,visitors-dayCapacity,Math.round(visitors*Math.min(.83,.61+c.hotel*.055))));
@@ -46,7 +47,8 @@ export function calculateEconomy(state){
     restaurant:Math.round(dayVisitors*.65+hotelGuests*1.15),
     casino:Math.round(dayVisitors*.28+hotelGuests*.52),
     golf:Math.round(dayVisitors*.13+hotelGuests*.30),
-    airport:Math.round(Math.max(0,visitors-(90+c.marina*85)*.65)*.90)
+    airport:Math.round(Math.max(0,visitors-(90+c.marina*85)*.65)*.90),
+    beach:Math.round(dayVisitors*.32+hotelGuests*.37)
   };
   let gross=0,costs=0;
   const types={};
@@ -63,11 +65,11 @@ export function calculateEconomy(state){
   let advice='Start with a hotel, marina or restaurant.';
   if(Object.keys(state.buildings).length){
     if(demand>access&&access<=roomCapacity+dayCapacity)advice=c.marina<2||c.airport<1?'More visitors want to come. Build a marina or airport.':'Transport is full. Special events can help you bring in extra visitors.';
-    else if(demand>roomCapacity+dayCapacity&&roomCapacity+dayCapacity<access)advice=c.hotel+c.restaurant+c.casino+c.golf<10?'Not enough places for guests. Build another hotel.':'Your land is full. Consider replacing an underused property with a hotel.';
+    else if(demand>roomCapacity+dayCapacity&&roomCapacity+dayCapacity<access)advice=c.hotel+c.restaurant+c.casino+c.golf+c.beach<10?'Not enough places for guests. Build another hotel.':'Your land is full. Consider replacing an underused property with a hotel.';
     else if(c.hotel&&hotelGuests<roomCapacity*.48)advice='Hotel rooms are empty. Add dining, golf or entertainment.';
-    else if(c.hotel===0&&visitors>=dayCapacity*.75&&c.hotel+c.restaurant+c.casino+c.golf<10)advice='Invite visitors to stay overnight by building a hotel.';
-    else if(c.restaurant===0&&visitors>=55&&c.hotel+c.restaurant+c.casino+c.golf<10)advice='Your visitors need somewhere to eat. Build a restaurant.';
-    else if(types.restaurant?.utilization>.96&&visitors>=105&&c.hotel+c.restaurant+c.casino+c.golf<10)advice='Your restaurants are full. Another could earn more.';
+    else if(c.hotel===0&&visitors>=dayCapacity*.75&&c.hotel+c.restaurant+c.casino+c.golf+c.beach<10)advice='Invite visitors to stay overnight by building a hotel.';
+    else if(c.restaurant===0&&visitors>=55&&c.hotel+c.restaurant+c.casino+c.golf+c.beach<10)advice='Your visitors need somewhere to eat. Build a restaurant.';
+    else if(types.restaurant?.utilization>.96&&visitors>=105&&c.hotel+c.restaurant+c.casino+c.golf+c.beach<10)advice='Your restaurants are full. Another could earn more.';
     else if(gross<costs)advice='Operating costs exceed revenue. Attract more guests or sell an underused property.';
     else advice='Your resort is earning money. Look for the best next investment.';
   }
@@ -148,14 +150,68 @@ const definitions=[
       choice('keep','Keep the property','Retain its daily profit',0,'You kept the property and its future earnings.')
     ]};
   }}
+  ,{id:'colton_conference',family:true,icon:'🩺',title:'Colton’s medical conference',condition:s=>countsOf(s.buildings).hotel>0,make(){
+    return {message:'Colton wants to bring a medical conference to your island. The doctors need hotel rooms and a little sunshine!',choices:[
+      choice('host','Host the conference','$9,000 · 45% more demand, 30% higher hotel rates · 6 days',9000,'The doctors loved the conference. Hotel bookings and rates are up!',{effects:[effect('Medical conference',6,{demand:1.45}),effect('Conference hotel rates',6,{type:'hotel',revenue:1.3})]}),
+      choice('informal','Offer a casual meetup','Free · 12% more demand for 3 days',0,'Colton’s colleagues enjoyed a relaxed gathering.',{effects:[effect('Visiting doctors',3,{demand:1.12})]})
+    ]};
+  }},
+  {id:'cade_video',family:true,icon:'🎬',title:'Cade’s island music video',condition:s=>Object.keys(s.buildings).length>0,make(){
+    return {message:'Cade wants to film a music video in paradise. Your island could become the star of the show!',choices:[
+      choice('film','Produce the video','$8,000 · 55% more demand for 5 days',8000,'The music video is a hit! Fans are booking trips to your island.',{effects:[effect('Music video publicity',5,{demand:1.55})]}),
+      choice('cameo','Offer a beach cameo','Free · 15% more demand for 3 days',0,'The island got a cameo and some free publicity.',{effects:[effect('Music video cameo',3,{demand:1.15})]})
+    ]};
+  }},
+  {id:'quinn_football',family:true,icon:'🏈',title:'Quinn’s black-and-gold party',condition:s=>countsOf(s.buildings).restaurant>0,make(){
+    return {message:'Quinn wants to throw a Steelers watch party. The island may run out of snacks before halftime!',choices:[
+      choice('party','Host the big watch party','$5,000 · 65% higher restaurant revenue, 18% more demand · 4 days',5000,'The party is packed. Restaurant receipts are looking great!',{effects:[effect('Game-day restaurant sales',4,{type:'restaurant',revenue:1.65}),effect('Football fans',4,{demand:1.18})]}),
+      choice('screen','Put the game on a TV','Free · 15% higher restaurant revenue for 2 days',0,'Fans joined Quinn for a casual watch party.',{effects:[effect('Football snacks',2,{type:'restaurant',revenue:1.15})]})
+    ]};
+  }},
+  {id:'jarrett_tournament',family:true,icon:'🎮',title:'Jarrett’s gaming championship',condition:s=>Object.keys(s.buildings).length>0,make(){
+    return {message:'Jarrett invites gamers to an island-wide tournament. Who will be crowned the champion of paradise?',choices:[
+      choice('tournament','Sponsor the tournament','$7,000 · 45% more demand, 25% higher dining revenue · 5 days',7000,'The championship drew players from far and wide!',{effects:[effect('Gaming tournament',5,{demand:1.45}),effect('Tournament dining',5,{type:'restaurant',revenue:1.25})]}),
+      choice('friendly','Host a friendly game','Free · 12% more demand for 3 days',0,'Jarrett’s friendly competition was a hit.',{effects:[effect('Friendly gaming meetup',3,{demand:1.12})]})
+    ]};
+  }},
+  {id:'vicki_food',family:true,icon:'🍽️',title:'Vicki’s island food festival',condition:s=>countsOf(s.buildings).restaurant>0,make(){
+    return {message:'Vicki has an idea for a gourmet food festival. The smell of dinner is already drifting across the island!',choices:[
+      choice('festival','Host the food festival','$6,000 · 55% higher restaurant revenue, 25% more demand · 5 days',6000,'The food festival was delicious. Diners are lining up!',{effects:[effect('Food festival visitors',5,{demand:1.25}),effect('Festival dining',5,{type:'restaurant',revenue:1.55})]}),
+      choice('special','Offer a chef’s special','Free · 20% higher restaurant revenue for 2 days',0,'Vicki’s specials are a popular addition to the menu.',{effects:[effect('Chef’s specials',2,{type:'restaurant',revenue:1.2})]})
+    ]};
+  }},
+  {id:'peary_viral',family:true,icon:'🐕',title:'Peary goes viral!',condition:s=>Object.keys(s.buildings).length>0,make(){
+    return {message:'A video of Peary on the beach has gone viral. Thousands of people want to meet the island’s white shepherd!',choices:[
+      choice('meet','Host a meet-and-greet','$4,000 · 50% more demand, 55% higher dog beach revenue · 5 days',4000,'Peary is a superstar! Tourists are coming to meet her.',{effects:[effect('Peary’s fan club',5,{demand:1.5}),effect('Dog beach visits',5,{type:'beach',revenue:1.55})]}),
+      choice('photos','Share a few new photos','Free · 18% more demand for 3 days',0,'Peary’s photos are making people smile around the world.',{effects:[effect('Peary’s photos',3,{demand:1.18})]})
+    ]};
+  }},
+  {id:'brad_deal',family:true,icon:'💼',title:'Brad has a deal for you',condition:s=>Object.keys(s.buildings).length>=2,make(s,rng){
+    const list=Object.entries(s.buildings),[site,type]=list[Math.floor(rng()*list.length)],amount=Math.round(BUILDINGS[type].price*1.32);
+    return {message:'Brad has found an international resort buyer for '+propertyName(s,site)+'. Take the deal or hang on to your business?',choices:[
+      choice('sell','Take the deal','Receive '+money(amount)+' · property sold',0,'Brad closed the deal! Your cash increased by '+money(amount)+'.',{gain:amount,sellSite:site,sellType:type}),
+      choice('keep','Keep your property','Free · retain future profits',0,'You decided to keep your business and its future earnings.')
+    ]};
+  }},
+  {id:'quinn_cruise',family:true,icon:'🛥️',title:'Wait. What? Sunset cruises',condition:s=>countsOf(s.buildings).marina>0,make(){
+    return {message:'Quinn’s black-and-gray double-Bimini pontoon is ready for sunset cruises. Shall we advertise the tours?',choices:[
+      choice('tour','Launch the sunset cruises','$4,000 · 50% higher marina revenue, 20% more demand · 5 days',4000,'Wait. What? cruises are fully booked!',{effects:[effect('Sunset cruise bookings',5,{type:'marina',revenue:1.5}),effect('Pontoon cruise visitors',5,{demand:1.2})]}),
+      choice('regular','Offer regular rides','Free · 15% higher marina revenue for 3 days',0,'Guests are enjoying Quinn’s pontoon boat.',{effects:[effect('Pontoon rides',3,{type:'marina',revenue:1.15})]})
+    ]};
+  }}
 ];
+export const familyEventIds=definitions.filter(e=>e.family).map(e=>e.id);
 export const eventIds=definitions.map(e=>e.id);
 export function makeEvent(state,rng=Math.random,forceId=null){
   const eligible=definitions.filter(d=>d.condition(state));
   const pool=eligible.filter(d=>d.id!==state.lastEventType);
   const choices=pool.length?pool:eligible;
   if(!choices.length)return null;
-  const def=forceId?eligible.find(d=>d.id===forceId):choices[Math.floor(rng()*choices.length)];
+  // Alternate family stories and ordinary island challenges where possible.
+  const lastFamily=familyEventIds.includes(state.lastEventType);
+  const preferred=choices.filter(d=>Boolean(d.family)!==lastFamily);
+  const candidates=preferred.length?preferred:choices;
+  const def=forceId?eligible.find(d=>d.id===forceId):candidates[Math.floor(rng()*candidates.length)];
   if(!def)return null;
   const event=def.make(state,rng);
   return {id:def.id,title:def.title,icon:def.icon,day:state.day,roll:rng(),...event};
@@ -187,7 +243,7 @@ export function resolveEvent(state,choiceId,rng=Math.random){
   state.cash-=c.cost||0;
   let result=c.result,delta=-(c.cost||0)+(c.gain||0);
   state.cash+=c.gain||0;
-  if(c.sellSite)delete state.buildings[c.sellSite];
+  if(c.sellSite){delete state.buildings[c.sellSite];if(state.propertyNames)delete state.propertyNames[c.sellSite];}
   let effects=c.effects||[];
   if(c.risk){
     if(event.roll<c.risk.chance){state.cash-=c.risk.lose;delta-=c.risk.lose;result=c.risk.lossText;effects=c.risk.lossEffects||[]}
