@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12383c">
+<meta name="description" content="Build your own tropical resort in Margus Island Tycoon.">
+<title>Margus Island Tycoon</title>
+</head>
+<body>
+<div id="app">
+  <header class="header">
+    <div class="brand" aria-label="Margus Island Tycoon">
+      <div class="brandmark" aria-hidden="true"><span>🌴</span></div>
+      <div class="brandcopy"><span class="brandtop">MARGUS</span><span class="brandtitle">Island Tycoon</span></div>
+    </div>
+    <div class="island-name" id="island-name" hidden><small>YOUR ISLAND</small><strong id="island-title">Jarrett's Island</strong></div>
+    <div class="header-right">
+      <div class="save-status" id="save-status" hidden><span class="save-dot"></span><span id="save-text">Saved</span></div>
+      <button class="header-btn" id="sound" title="Mute sound" aria-label="Mute sound"><span id="sound-icon" aria-hidden="true">🔊</span><span id="sound-text">Sound on</span></button>
+      <button class="header-btn profile-btn" id="profile" hidden aria-label="Switch player"><span aria-hidden="true">☻</span> <span id="profile-name">Player</span><span class="chevron" aria-hidden="true">⌄</span></button>
+    </div>
+  </header>
+  <main id="stage" class="stage" aria-label="Your tropical island">
+    <div class="scene" id="scene"></div>
+    <div class="loading" id="loading"><div class="loading-spinner"></div><strong>Preparing your island…</strong></div>
+    <div class="stats" id="stats" hidden>
+      <div class="day-stat"><small>DAY</small><strong id="day">1</strong></div>
+      <div class="stat"><span class="stat-label"><span aria-hidden="true">◆</span> CASH</span><strong id="cash">$1,000,000</strong></div>
+      <div class="stat"><span class="stat-label"><span aria-hidden="true">↗</span> DAILY INCOME</span><strong id="income" class="income">+$0</strong></div>
+      <div class="stat visitors-stat"><span class="stat-label"><span aria-hidden="true">●</span> VISITORS</span><strong id="visitors">0</strong></div>
+    </div>
+    <div class="plot-layer" id="plot-layer"></div>
+    <div class="map-nav" id="navigation" hidden>
+      <span class="nav-label">ISLAND VIEW</span>
+      <div class="nav-grid">
+        <button class="map-btn" id="rotate-left" title="Rotate left" aria-label="Rotate island left">↶</button>
+        <button class="map-btn" id="rotate-right" title="Rotate right" aria-label="Rotate island right">↷</button>
+        <button class="map-btn" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+        <button class="map-btn" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+      </div>
+      <button class="home-view" id="reset-view">⌂ &nbsp; Reset view</button>
+      <button class="home-view" id="toggle-properties" aria-pressed="false">Properties</button>
+    </div>
+    <div class="manager" id="manager" hidden>
+      <div class="portrait" id="portrait"><span class="portrait-fallback" aria-hidden="true">🌴</span></div>
+      <div class="manager-copy">
+        <div class="manager-heading"><span>CAPTAIN LEO</span><button id="replay" class="replay" aria-label="Repeat island manager's announcement" title="Repeat announcement">🔊</button></div>
+        <p id="message" role="status" aria-live="polite">Welcome to your island!</p>
+      </div>
+    </div>
+    <div class="construction-panel" id="construction-panel" hidden>
+      <div class="construction-head"><span id="construction-title">Choose a location</span><button class="close-btn" id="cancel-build" aria-label="Cancel construction">×</button></div>
+      <div class="plot-choice"><button class="step-btn" id="prev-plot" aria-label="Previous available plot">‹</button><div><small id="plot-caption">BUILD HERE</small><strong id="plot-name">Palm garden</strong></div><button class="step-btn" id="next-plot" aria-label="Next available plot">›</button></div>
+      <button class="primary-btn build-confirm" id="confirm-build">Build hotel · $250,000</button>
+    </div>
+    <div class="property-panel" id="property-panel" hidden>
+      <div class="construction-head"><span id="property-type">Hotel</span><button class="close-btn" id="close-property" aria-label="Close property information">×</button></div>
+      <strong id="property-site"></strong><div id="property-income"></div><div id="property-visitors"></div>
+    </div>
+    <section class="welcome" id="welcome" hidden aria-label="Choose a player">
+      <div class="welcome-card">
+        <div class="welcome-kicker"><span></span> THE MARGUS GAME ARENA <span></span></div>
+        <h1>Island<br><em>Tycoon</em></h1>
+        <p>Build your own tropical paradise.</p>
+        <div class="welcome-rule"></div>
+        <h2>Choose your island</h2>
+        <div class="player-list">
+          <button class="player-button jarrett" data-player="Jarrett"><span class="player-letter">J</span><span class="player-copy"><strong>Jarrett</strong><small id="Jarrett-progress">New island</small></span><span class="player-arrow" aria-hidden="true">›</span></button>
+          <button class="player-button quinn" data-player="Quinn"><span class="player-letter">Q</span><span class="player-copy"><strong>Quinn</strong><small id="Quinn-progress">New island</small></span><span class="player-arrow" aria-hidden="true">›</span></button>
+        </div>
+        <p class="welcome-save">Your island is saved in this browser.</p>
+      </div>
+    </section>
+    <div class="fatal" id="fatal" hidden><strong>Unable to display your 3D island.</strong><p>Try a recent version of Safari, Chrome or Edge with WebGL enabled.</p><button class="primary-btn" onclick="location.reload()">Try again</button></div>
+  </main>
+  <section class="dock" id="dock" hidden aria-label="Construction menu">
+    <div class="dock-head"><div class="dock-title"><span class="hammer" aria-hidden="true">▰</span><h2>Build</h2><span class="dock-hint" id="dock-hint">Choose a building</span></div><button class="next-day" id="next-day"><span>Next day</span><span aria-hidden="true">→</span></button></div>
+    <div class="building-grid" id="building-grid"></div>
+  </section>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
