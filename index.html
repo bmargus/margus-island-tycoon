@@ -27,7 +27,7 @@
     <div class="stats" id="stats" hidden>
       <div class="day-stat"><small>DAY</small><strong id="day">1</strong></div>
       <div class="stat"><span class="stat-label"><span aria-hidden="true">◆</span> CASH</span><strong id="cash">$1,000,000</strong></div>
-      <div class="stat"><span class="stat-label"><span aria-hidden="true">↗</span> DAILY INCOME</span><strong id="income" class="income">+$0</strong></div>
+      <div class="stat"><span class="stat-label"><span aria-hidden="true">↗</span> DAILY PROFIT</span><strong id="income" class="income">+$0</strong></div>
       <div class="stat visitors-stat"><span class="stat-label"><span aria-hidden="true">●</span> VISITORS</span><strong id="visitors">0</strong></div>
     </div>
     <div class="plot-layer" id="plot-layer"></div>
@@ -52,11 +52,11 @@
     <div class="construction-panel" id="construction-panel" hidden>
       <div class="construction-head"><span id="construction-title">Choose a location</span><button class="close-btn" id="cancel-build" aria-label="Cancel construction">×</button></div>
       <div class="plot-choice"><button class="step-btn" id="prev-plot" aria-label="Previous available plot">‹</button><div><small id="plot-caption">BUILD HERE</small><strong id="plot-name">Palm garden</strong></div><button class="step-btn" id="next-plot" aria-label="Next available plot">›</button></div>
-      <button class="primary-btn build-confirm" id="confirm-build">Build hotel · $250,000</button>
+      <div id="build-forecast" class="build-forecast" aria-live="polite"></div><button class="primary-btn build-confirm" id="confirm-build">Build hotel · $250,000</button>
     </div>
     <div class="property-panel" id="property-panel" hidden>
       <div class="construction-head"><span id="property-type">Hotel</span><button class="close-btn" id="close-property" aria-label="Close property information">×</button></div>
-      <strong id="property-site"></strong><div id="property-income"></div><div id="property-visitors"></div>
+      <strong id="property-site"></strong><div id="property-income"></div><div id="property-visitors"></div><button class="sell-btn" id="sell-property">Sell property</button><div id="sell-confirm" class="sell-confirm" hidden><strong>Sell this property?</strong><button class="sell-btn confirm-sale" id="confirm-sale">Confirm sale</button><button class="home-view" id="cancel-sale">Keep property</button></div>
     </div>
     <section class="welcome" id="welcome" hidden aria-label="Choose a player">
       <div class="welcome-card">
@@ -76,9 +76,43 @@
     <div class="fatal" id="fatal" hidden><strong>Unable to display your 3D island.</strong><p>Try a recent version of Safari, Chrome or Edge with WebGL enabled.</p><button class="primary-btn" onclick="location.reload()">Try again</button></div>
   </main>
   <section class="dock" id="dock" hidden aria-label="Construction menu">
-    <div class="dock-head"><div class="dock-title"><span class="hammer" aria-hidden="true">▰</span><h2>Build</h2><span class="dock-hint" id="dock-hint">Choose a building</span></div><button class="next-day" id="next-day"><span>Next day</span><span aria-hidden="true">→</span></button></div>
+    <div class="dock-head"><div class="dock-title"><span class="hammer" aria-hidden="true">▰</span><h2>Build</h2><span class="dock-hint" id="dock-hint">Choose a building</span></div><div class="day-actions"><button id="island-report" class="report-button">Island report</button><button class="next-day" id="next-day" title="Collect today’s profit and advance one day"><span>Next day</span><span aria-hidden="true">→</span></button></div></div>
     <div class="building-grid" id="building-grid"></div>
   </section>
+  <div class="modal-overlay" id="event-overlay" hidden>
+    <section class="event-card" role="dialog" aria-modal="true" aria-labelledby="event-title" aria-describedby="event-message">
+      <div class="event-top"><span id="event-day">ISLAND NEWS</span><button class="listen-btn" id="event-replay" aria-label="Read event aloud">🔊 Listen</button></div>
+      <div class="event-icon" id="event-icon" aria-hidden="true">🌴</div>
+      <h2 id="event-title">Island news</h2>
+      <p id="event-message"></p>
+      <div class="event-options" id="event-options"></div>
+      <div class="event-balance"><span>Cash available</span><strong id="event-cash">$1,000,000</strong></div><button id="event-switch" class="event-switch">Save &amp; switch player</button>
+    </section>
+  </div>
+  <div class="modal-overlay" id="report-overlay" hidden>
+    <section class="report-card" role="dialog" aria-modal="true" aria-labelledby="report-title">
+      <div class="report-head"><div><small id="report-season">Day 1 · Peak season</small><h2 id="report-title">Island report</h2></div><div class="report-head-actions"><button class="listen-btn" id="report-replay" aria-label="Read island report aloud">🔊 Listen</button><button class="close-btn" id="close-report" aria-label="Close island report">×</button></div></div>
+      <p id="report-advice" class="report-tip"></p>
+      <div class="report-metrics">
+        <div><small>DAILY REVENUE</small><strong id="report-gross">$0</strong></div>
+        <div><small>OPERATING COSTS</small><strong id="report-costs">$0</strong></div>
+        <div><small>DAILY PROFIT</small><strong id="report-net">$0</strong></div>
+        <div><small>NET WORTH</small><strong id="report-worth">$1,000,000</strong></div>
+      </div>
+      <div class="visitor-grid">
+        <div><small>TOURIST DEMAND</small><strong id="report-demand">0</strong></div>
+        <div><small>TRANSPORT CAPACITY</small><strong id="report-access">90</strong></div>
+        <div><small>VISITORS TODAY</small><strong id="report-visitors">0</strong></div>
+      </div>
+      <div class="report-section" id="report-property-section" hidden><h3>Property performance</h3><div id="report-property-list" class="report-property-list"></div></div>
+      <div class="report-section goal-box"><div><h3 id="goal-title">Resort Entrepreneur</h3><strong id="goal-amount">$5,000,000 net worth</strong></div><div class="goal-track" role="progressbar" id="goal-track" aria-label="Progress to net worth goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="goal-fill"></div></div><small id="goal-sub"></small></div>
+      <div class="report-section" id="report-effects" hidden><h3>Current island events</h3><ul id="report-effect-list"></ul></div>
+      <div class="report-section" id="report-history-section" hidden><h3>Recent news</h3><ul id="report-history"></ul></div>
+      <div class="report-section" id="report-last-section" hidden><h3>Previous day</h3><div id="report-last" class="report-last"></div></div>
+      <div class="report-actions"><button class="primary-btn" id="recovery-grant" hidden>Request recovery funding</button>
+      <button class="primary-btn" id="report-done">Back to island</button></div>
+    </section>
+  </div>
 </div>
 <script type="module" src="/src/main.js"></script>
 </body>

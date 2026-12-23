@@ -1,25 +1,26 @@
 import './style.css';
 import { IslandView, SITES } from './world.js';
 import { BUILDINGS } from './models.js';
+import { freshEconomy, normalizeEconomy, calculateEconomy, scheduleFirstEvent, advanceDay, resolveEvent, money, signedMoney, saleValue, netWorth, milestones, milestoneNames, updateAchievements } from './economy.js';
 const $=id=>document.getElementById(id);
-const fmt=n=>'$'+Math.round(n).toLocaleString('en-US');
+const fmt=money;
 const PLAYERS=['Jarrett','Quinn','Brad'];
 const KEYS={Jarrett:'margus-island-jarrett-v1',Quinn:'margus-island-quinn-v1',Brad:'margus-island-brad-v1'};
-const fresh=()=>({day:1,cash:1000000,buildings:{}});
-let view,player=null,state=null,selectedType=null,selectedSite=null,activeProperty=null,muted=false,lastMessage='',audioCtx;
+const fresh=()=>({day:1,cash:1000000,buildings:{},...freshEconomy()});
+let view,player=null,state=null,selectedType=null,selectedSite=null,activeProperty=null,muted=false,lastMessage='',lastSpeech='',audioCtx;
 let unableToSave=false,showProperties=false;
 const DEMO={'garden-west':'hotel','garden-center':'restaurant','garden-east':'casino','central-east':'golf','east-harbor':'marina','airport':'airport','south-west':'hotel'};
 try{muted=localStorage.getItem('margus-island-muted')==='yes';}catch{}
 function load(name){
   try{
     const raw=JSON.parse(localStorage.getItem(KEYS[name])||'null');
-    if(!raw||typeof raw!=='object'||!Number.isFinite(raw.cash)||raw.cash<0||!Number.isInteger(raw.day)||raw.day<1)return fresh();
+    if(!raw||typeof raw!=='object'||!Number.isFinite(raw.cash)||!Number.isInteger(raw.day)||raw.day<1)return fresh();
     const buildings={};
     for(const [id,type] of Object.entries(raw.buildings||{})){
       const site=SITES.find(p=>p.id===id);
       if(site&&Object.hasOwn(BUILDINGS,type)&&BUILDINGS[type].zone===site.zone)buildings[id]=type;
     }
-    return {day:raw.day,cash:Math.round(raw.cash),buildings};
+    return {day:raw.day,cash:Math.round(raw.cash),buildings,...normalizeEconomy(raw,buildings)};
   }catch{unableToSave=true;return fresh();}
 }
 function save(){
@@ -28,19 +29,14 @@ function save(){
   catch{unableToSave=true;$('save-text').textContent='Not saved';}
   document.querySelector('.save-dot').style.background=unableToSave?'#f4c17a':'#8ef1b3';
 }
-function totals(){
-  let visitors=0,income=0;for(const type of Object.values(state?.buildings||{})){const b=BUILDINGS[type];visitors+=b.visitors;income+=b.income;}
-  const airportCount=Object.values(state?.buildings||{}).filter(t=>t==='airport').length;
-  if(airportCount)visitors=Math.round(visitors*1.2);
-  return {visitors,income};
-}
-function speak(message,force=false){
-  lastMessage=message;$('message').textContent=message;
+function totals(){return calculateEconomy(state||fresh());}
+function speak(message,force=false,spoken=message){
+  lastMessage=message;lastSpeech=spoken;$('message').textContent=message;
   if(muted&&!force)return;
   if(!('speechSynthesis' in window))return;
   try{
     window.speechSynthesis.cancel();
-    const utterance=new SpeechSynthesisUtterance(message);utterance.lang='en-US';utterance.rate=.96;utterance.pitch=1.02;
+    const utterance=new SpeechSynthesisUtterance(spoken);utterance.lang='en-US';utterance.rate=.96;utterance.pitch=1.02;
     const voices=speechSynthesis.getVoices();
     const voice=voices.find(v=>v.lang==='en-US'&&/Alex|Daniel|Aaron|Google US English/i.test(v.name))||voices.find(v=>v.lang==='en-US');
     if(voice)utterance.voice=voice;
@@ -70,8 +66,8 @@ function updateSound(){
   $('replay').disabled=muted;
 }
 $('sound').addEventListener('click',()=>{muted=!muted;try{localStorage.setItem('margus-island-muted',muted?'yes':'no')}catch{}updateSound();
-  if(muted){window.speechSynthesis?.cancel();$('manager').classList.remove('speaking')}else if(player)speak(lastMessage||'Sound is on.');});
-$('replay').addEventListener('click',()=>speak(lastMessage||'Welcome to your island!'));
+  if(muted){window.speechSynthesis?.cancel();$('manager').classList.remove('speaking')}else if(player)speak(lastMessage||'Sound is on.',false,lastSpeech||lastMessage||'Sound is on.');});
+$('replay').addEventListener('click',()=>speak(lastMessage||'Welcome to your island!',false,lastSpeech||lastMessage||'Welcome to your island!'));
 updateSound();
 function available(type){
   return SITES.filter(s=>s.zone===BUILDINGS[type]?.zone&&!state.buildings[s.id]);
@@ -84,6 +80,7 @@ function refreshWelcome(){
 }
 function showWelcome(){
   player=null;state=null;selectedType=null;selectedSite=null;activeProperty=null;
+  $('event-overlay').hidden=true;$('report-overlay').hidden=true;syncModal();
   window.speechSynthesis?.cancel();view.setBuildings(DEMO);view.showcase();
   $('welcome').hidden=false;$('dock').hidden=true;$('stats').hidden=true;$('navigation').hidden=true;
   $('manager').hidden=true;$('construction-panel').hidden=true;$('property-panel').hidden=true;
@@ -95,23 +92,24 @@ function start(name){
   $('welcome').hidden=true;$('dock').hidden=false;$('stats').hidden=false;$('navigation').hidden=false;$('manager').hidden=false;
   $('profile').hidden=false;$('save-status').hidden=false;$('island-name').hidden=false;$('island-title').textContent=name+"'s Island";$('profile-name').textContent=name;
   $('construction-panel').hidden=true;$('property-panel').hidden=true;
-  updateUI();save();
+  updateAchievements(state);updateUI();save();
+  if(state.pendingEvent){openEvent();return;}
   if(Object.keys(state.buildings).length)speak('Welcome back, '+name+'!');
   else speak('Welcome, '+name+'! Choose your first building below.');
 }
 function updateUI(){
   if(!state)return;
-  const {visitors,income}=totals();
-  $('day').textContent=state.day.toLocaleString();$('cash').textContent=fmt(state.cash);$('income').textContent='+'+fmt(income);$('visitors').textContent=visitors.toLocaleString();
+  const {visitors,net,season}=totals();
+  $('day').textContent=state.day.toLocaleString();$('cash').textContent=fmt(state.cash);$('income').textContent=signedMoney(net);$('income').classList.toggle('loss',net<0);$('cash').classList.toggle('negative',state.cash<0);$('visitors').textContent=visitors.toLocaleString();
   for(const card of $('building-grid').children){
     const id=card.dataset.type,def=BUILDINGS[id];
     card.classList.toggle('selected',selectedType===id);
     card.classList.toggle('unavailable',def.price>state.cash||!available(id).length);
     card.setAttribute('aria-pressed',String(selectedType===id));
-    card.title=fmt(def.price)+' • '+fmt(def.income)+' per day';
+    const gain=forecastAddition(id);card.title=fmt(def.price)+(gain===null?' • No available plot':' • Forecast change in island profit: '+signedMoney(gain)+'/day');
   }
-  $('dock-hint').textContent=selectedType?'Select a highlighted plot':'Choose a building';
-  $('next-day').disabled=Boolean(selectedType);
+  $('dock-hint').textContent=selectedType?'Select a highlighted plot':'Choose a building · '+season;
+  $('next-day').disabled=Boolean(selectedType||state.pendingEvent);
   buildMarkers();updateConstruction();
 }
 function buildMarkers(){
@@ -144,27 +142,32 @@ function updateConstruction(){
   $('prev-plot').disabled=sites.length<=1;$('next-plot').disabled=sites.length<=1;
   $('confirm-build').disabled=!site||state.cash<def.price;
   $('confirm-build').textContent='Build · '+fmt(def.price);
+  const delta=forecastAddition(selectedType);$('build-forecast').textContent=delta===null?'No open plot':delta===0?'No change in daily profit yet':'Profit change: '+signedMoney(delta)+' / day';$('build-forecast').classList.toggle('negative',delta<0);
 }
 function select(type){
-  if(!player)return;
+  if(!player||state.pendingEvent||modalOpen())return;
   const def=BUILDINGS[type];
   if(selectedType===type){cancel();return;}
   if(state.cash<def.price){speak('You need '+fmt(def.price)+' to build a '+def.name.toLowerCase()+'.');return;}
   const sites=available(type);if(!sites.length){speak('There are no available locations for this building.');return;}
   activeProperty=null;$('property-panel').hidden=true;selectedType=type;selectedSite=sites[0].id;
   soundFx('select');updateUI();
-  speak(sites.length===1?'This is the available location. Press Build to confirm.':'Choose a location for your '+def.name.toLowerCase()+'. Then press Build.');
+  const delta=forecastAddition(type);
+  const forecast=delta===0?'At today’s demand, daily profit is unchanged.':('At today’s demand, this changes daily island profit by '+(delta<0?'minus ':'plus ')+fmt(Math.abs(delta))+'.');
+  speak(sites.length===1?'This is the available location. Press Build to confirm.':'Choose a location for your '+def.name.toLowerCase()+'. Then press Build.',false,forecast+' '+(sites.length===1?'Press Build to confirm.':'Choose a location, then press Build.'));
 }
 function pick(id){
-  if(!player||!state)return;
+  if(!player||!state||state.pendingEvent||modalOpen())return;
   if(selectedType){
     if(!available(selectedType).some(p=>p.id===id))return;
     selectedSite=id;updateUI();soundFx('select');return;
   }
   const type=state.buildings[id];if(!type)return;
   const def=BUILDINGS[type],site=SITES.find(s=>s.id===id);activeProperty=id;
-  $('property-type').textContent=def.name;$('property-site').textContent=site.name;$('property-income').textContent=fmt(def.income)+' per day';$('property-visitors').textContent=def.visitors+' visitor capacity';$('property-panel').hidden=false;
-  speak('Your '+def.name.toLowerCase()+' earns '+fmt(def.income)+' each day.');
+  const m=totals().types[type],net=Math.round(m.net/m.count),used=Math.round(m.customers/m.count);
+  $('property-type').textContent=def.name;$('property-site').textContent=site.name;$('property-income').textContent=signedMoney(net)+' forecast profit/day';$('property-income').classList.toggle('negative',net<0);$('property-visitors').textContent=used+' / '+def.visitors+' customers today';$('property-panel').hidden=false;
+  $('sell-property').textContent='Sell · '+fmt(saleValue(type));$('sell-property').hidden=false;$('sell-confirm').hidden=true;
+  speak('Your '+def.name.toLowerCase()+(net<0?' is forecast to lose ':' is forecast to earn ')+fmt(Math.abs(net))+' today.');
 }
 function stepPlot(dir){
   if(!selectedType)return;
@@ -176,19 +179,145 @@ function cancel(announce=true){
   selectedType=null;selectedSite=null;updateUI();if(announce)speak('Choose any building to continue.');
 }
 function build(){
-  if(!state||!selectedType||!selectedSite)return;
+  if(!state||!selectedType||!selectedSite||state.pendingEvent||modalOpen())return;
   const def=BUILDINGS[selectedType],id=selectedSite;
   if(state.cash<def.price||!available(selectedType).some(p=>p.id===id))return;
-  state.cash-=def.price;state.buildings[id]=selectedType;view.setBuildings(state.buildings,id);
+  state.cash-=def.price;state.buildings[id]=selectedType;scheduleFirstEvent(state);view.setBuildings(state.buildings,id);
   const name=def.name;cancel(false);save();soundFx('build');
-  speak('Congratulations, '+player+'! Your '+name.toLowerCase()+' is open.');
+  speak('Congratulations, '+player+'! Your '+name.toLowerCase()+' is open. '+totals().advice);
+}
+function forecastAddition(type){
+  const site=available(type)[0];if(!site)return null;
+  return calculateEconomy({...state,buildings:{...state.buildings,[site.id]:type}}).net-totals().net;
+}
+function modalOpen(){return !$('event-overlay').hidden||!$('report-overlay').hidden;}
+function syncModal(){
+  const open=modalOpen();for(const element of [document.querySelector('.header'),$('stage'),$('dock')])element.inert=open;
+}
+function eventMessage(e){
+  const sale=e.choices.find(c=>c.sellSite),site=sale&&SITES.find(s=>s.id===sale.sellSite);return site?e.message+' Property: '+site.name+'.':e.message;
+}
+function eventSpeech(e){
+  return eventMessage(e)+' '+e.choices.map((c,i)=>'Option '+(i+1)+': '+c.title+'. '+c.detail+'.').join(' ');
+}
+function openEvent(){
+  if(!state?.pendingEvent)return;
+  const e=state.pendingEvent;
+  $('report-overlay').hidden=true;$('event-overlay').hidden=false;syncModal();
+  $('event-day').textContent='DAY '+state.day+' · ISLAND NEWS';$('event-icon').textContent=e.icon;$('event-title').textContent=e.title;$('event-message').textContent=eventMessage(e);$('event-cash').textContent=fmt(state.cash);
+  const container=$('event-options');container.replaceChildren();
+  e.choices.forEach((c,i)=>{
+    const b=document.createElement('button');b.className='event-choice'+(i===0?' featured':'');b.dataset.choice=c.id;
+    b.disabled=Boolean(c.cost>0&&state.cash<c.cost);
+    const copy=document.createElement('span');copy.className='choice-copy';
+    const title=document.createElement('strong');title.textContent=c.title;
+    const detail=document.createElement('small');detail.textContent=c.detail+(b.disabled?' · not enough cash':'');copy.append(title,detail);
+    const arrow=document.createElement('span');arrow.className='choice-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent='›';b.append(copy,arrow);
+    b.addEventListener('click',()=>chooseEvent(c.id));container.append(b);
+  });
+  speak(eventMessage(e),false,eventSpeech(e));
+  // Focus the heading rather than a spending choice, so no accidental Enter purchases.
+  $('event-title').tabIndex=-1;$('event-title').focus({preventScroll:true});
+}
+function chooseEvent(id){
+  if(!state?.pendingEvent)return;
+  const result=resolveEvent(state,id);
+  if(!result)return;
+  if(result.sold)view.setBuildings(state.buildings);
+  $('event-overlay').hidden=true;syncModal();$('property-panel').hidden=true;activeProperty=null;
+  save();updateUI();soundFx('day');
+  speak(result.result+(result.achievement?' Congratulations! You reached '+result.achievement+'!':''));
+  $('next-day').focus({preventScroll:true});
 }
 function advance(){
-  if(!state||selectedType)return;
-  const income=totals().income;state.day+=1;state.cash+=income;save();updateUI();soundFx('day');
-  if(income)speak('Day '+state.day+'. Your island earned '+fmt(income)+' today.');
-  else speak('Day '+state.day+'. Build your first attraction to start earning money.');
+  if(!state||selectedType||state.pendingEvent||modalOpen())return;
+  $('property-panel').hidden=true;activeProperty=null;
+  const outcome=advanceDay(state);
+  if(!outcome)return;
+  save();updateUI();soundFx('day');
+  if(outcome.event){openEvent();return;}
+  const net=outcome.report.net;
+  const report=net>0?'Your island earned '+fmt(net)+'.':net<0?'Your operating costs exceeded revenue by '+fmt(-net)+'.':'Your island broke even.';
+  if(Object.keys(state.buildings).length)speak('Day '+state.day+'. '+report+(outcome.achievement?' Congratulations! You reached '+outcome.achievement+'!':''));
+  else speak('Day '+state.day+'. Build your first attraction to get started.');
 }
+function reportSpeech(){
+  const m=totals();
+  return m.season+'. Your island expects '+m.visitors+' visitors, '+fmt(m.gross)+' in revenue, and '+fmt(m.costs)+' in operating costs. '+(m.net<0?'Projected daily loss ':'Projected daily profit ')+fmt(Math.abs(m.net))+'. '+m.advice;
+}
+function openReport(){
+  if(!state||state.pendingEvent)return;
+  const m=totals(),worth=netWorth(state);
+  $('report-season').textContent='Day '+state.day+' · '+m.season+' · Today’s forecast';
+  $('report-advice').textContent=m.advice;
+  $('report-gross').textContent=fmt(m.gross);$('report-costs').textContent=fmt(m.costs);
+  $('report-net').textContent=signedMoney(m.net);$('report-net').classList.toggle('negative',m.net<0);$('report-net').classList.toggle('positive',m.net>=0);
+  $('report-worth').textContent=fmt(worth);$('report-demand').textContent=m.demand.toLocaleString();
+  $('report-access').textContent=m.access.toLocaleString();$('report-visitors').textContent=m.visitors.toLocaleString();
+  const rows=$('report-property-list');rows.replaceChildren();$('report-property-section').hidden=!Object.keys(m.types).length;
+  for(const [type,t] of Object.entries(m.types)){
+    const row=document.createElement('div');row.className='report-property';
+    const name=document.createElement('span');name.className='report-property-name';name.textContent=BUILDINGS[type].name+(t.count>1?' × '+t.count:'');
+    const usage=document.createElement('div');usage.className='report-usage';usage.title=t.customers+' of '+t.capacity+' customer capacity';
+    const track=document.createElement('div');track.className='usage-track';const fill=document.createElement('div');fill.className='usage-fill';fill.style.width=Math.round(t.utilization*100)+'%';track.append(fill);
+    const pct=document.createElement('small');pct.textContent=Math.round(t.utilization*100)+'% full';usage.append(track,pct);
+    const profit=document.createElement('span');profit.className='report-property-profit '+(t.net<0?'negative':'positive');profit.textContent=signedMoney(t.net);row.append(name,usage,profit);rows.append(row);
+  }
+  let idx=milestones.findIndex(v=>worth<v);if(idx<0)idx=milestones.length-1;
+  const goal=milestones[idx],pct=Math.max(0,Math.min(100,Math.round(worth/goal*100)));
+  $('goal-title').textContent=milestoneNames[idx];$('goal-amount').textContent=fmt(goal)+' net worth';$('goal-fill').style.width=pct+'%';$('goal-track').setAttribute('aria-valuenow',String(pct));
+  const lastMilestone=[...milestones].reverse().find(v=>state.achievements[v]);$('goal-sub').textContent=(worth>=goal?'Goal reached!':pct+'% of the way to your next goal')+(lastMilestone?' · '+milestoneNames[milestones.indexOf(lastMilestone)]+' reached on Day '+state.achievements[lastMilestone]:'');
+  const effectList=$('report-effect-list');effectList.replaceChildren();$('report-effects').hidden=!m.effects.length;
+  for(const e of m.effects){
+    const li=document.createElement('li');const label=document.createElement('span');label.textContent=e.label;
+    const remain=document.createElement('strong');const days=e.until-state.day+1;remain.textContent=days+' '+(days===1?'day':'days')+' left';li.append(label,remain);effectList.append(li);
+  }
+  const history=$('report-history');history.replaceChildren();$('report-history-section').hidden=!state.history.length;
+  for(const h of [...state.history].reverse()){
+    const li=document.createElement('li'),label=document.createElement('span');label.textContent='Day '+h.day+' · '+h.title+': '+h.text;li.append(label);history.append(li);
+  }
+  $('report-last-section').hidden=!state.lastReport;
+  if(state.lastReport){const r=state.lastReport;$('report-last').textContent='Day '+r.day+' · '+signedMoney(r.net)+' profit · '+r.visitors+' visitors';}
+  $('recovery-grant').hidden=Object.keys(state.buildings).length!==0||state.cash>=BUILDINGS.restaurant.price;
+  $('report-overlay').hidden=false;syncModal();$('report-title').tabIndex=-1;$('report-title').focus({preventScroll:true});
+  speak(m.advice,false,reportSpeech());
+}
+function closeReport(){
+  $('report-overlay').hidden=true;syncModal();window.speechSynthesis?.cancel();$('island-report').focus({preventScroll:true});
+}
+function sellProperty(){
+  if(!state||!activeProperty||state.pendingEvent||modalOpen())return;
+  const type=state.buildings[activeProperty];if(!type)return;
+  const amount=saleValue(type);
+  delete state.buildings[activeProperty];state.cash+=amount;view.setBuildings(state.buildings);
+  $('property-panel').hidden=true;activeProperty=null;save();updateUI();
+  speak('Your '+BUILDINGS[type].name.toLowerCase()+' has been sold for '+fmt(amount)+'.');
+}
+$('event-replay').addEventListener('click',()=>{if(state?.pendingEvent)speak(eventMessage(state.pendingEvent),true,eventSpeech(state.pendingEvent))});
+$('event-switch').addEventListener('click',()=>{save();showWelcome()});
+$('island-report').addEventListener('click',openReport);$('report-replay').addEventListener('click',()=>{if(state)speak(totals().advice,true,reportSpeech())});
+$('close-report').addEventListener('click',closeReport);$('report-done').addEventListener('click',closeReport);
+$('sell-property').addEventListener('click',()=>{
+  if(!activeProperty)return;
+  $('sell-property').hidden=true;$('sell-confirm').hidden=false;$('confirm-sale').textContent='Confirm · '+fmt(saleValue(state.buildings[activeProperty]));$('confirm-sale').focus({preventScroll:true});
+});
+$('cancel-sale').addEventListener('click',()=>{$('sell-confirm').hidden=true;$('sell-property').hidden=false;});
+$('confirm-sale').addEventListener('click',sellProperty);
+$('recovery-grant').addEventListener('click',()=>{
+  if(!state||Object.keys(state.buildings).length||state.cash>=BUILDINGS.restaurant.price)return;
+  state.cash=150000;state.history.push({day:state.day,title:'Recovery funding',text:'The island received emergency tourism funding.'});state.history=state.history.slice(-5);
+  state.nextEventDay=null;save();updateUI();closeReport();speak('Your island received recovery funding. Start rebuilding with a restaurant.');
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('report-overlay').hidden){e.preventDefault();closeReport();return;}
+  if(e.key==='Tab'&&modalOpen()){
+    const dialog=!$('event-overlay').hidden?$('event-overlay'):$('report-overlay');
+    const buttons=[...dialog.querySelectorAll('button:not(:disabled)')].filter(b=>!b.hidden&&b.getClientRects().length);
+    if(!buttons.length)return;
+    if(e.shiftKey&&(document.activeElement===buttons[0]||!buttons.includes(document.activeElement))){e.preventDefault();buttons.at(-1).focus();}
+    else if(!e.shiftKey&&document.activeElement===buttons.at(-1)){e.preventDefault();buttons[0].focus();}
+  }
+});
 $('confirm-build').addEventListener('click',build);$('cancel-build').addEventListener('click',()=>cancel());
 $('prev-plot').addEventListener('click',()=>stepPlot(-1));$('next-plot').addEventListener('click',()=>stepPlot(1));
 $('next-day').addEventListener('click',advance);$('close-property').addEventListener('click',()=>{$('property-panel').hidden=true;activeProperty=null;});
@@ -198,7 +327,7 @@ $('rotate-left').addEventListener('click',()=>view.rotate(-1));$('rotate-right')
 $('zoom-in').addEventListener('click',()=>view.zoomBy(1));$('zoom-out').addEventListener('click',()=>view.zoomBy(-1));
 $('reset-view').addEventListener('click',()=>view.reset());
 $('toggle-properties').addEventListener('click',()=>{showProperties=!showProperties;$('toggle-properties').setAttribute('aria-pressed',String(showProperties));if(!showProperties){$('property-panel').hidden=true;activeProperty=null;}buildMarkers()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&selectedType)cancel();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&selectedType&&!modalOpen())cancel();});
 function createCards(){
   for(const [type,def] of Object.entries(BUILDINGS)){
     const card=document.createElement('button');card.type='button';card.className='building-card';card.dataset.type=type;
