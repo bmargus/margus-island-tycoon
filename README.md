@@ -1,10 +1,10 @@
 # Margus Island Tycoon
 
-A single-player, original 3D tropical resort-building prototype for Jarrett and Quinn. Each player starts with a separate $1,000,000 fictional budget.
+A single-player, original 3D tropical resort-building prototype for Jarrett, Quinn and Brad. Each player starts with a separate $1,000,000 fictional budget.
 
 ## Play
 
-1. Choose Jarrett or Quinn.
+1. Choose Jarrett, Quinn or Brad.
 2. Choose one of the six building cards.
 3. Select a highlighted plot on the island, or use the large previous/next plot buttons.
 4. Confirm the cost with **Build**.
